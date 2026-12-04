@@ -507,11 +507,32 @@ async function sha256(s) {
 
 async function initAuth() {
   var sess = sessionStorage.getItem('emos_session');
-  if (sess === 'admin' || sess === 'manager') {
+  if (sess === 'admin') {
     _applySession(sess);
     return;
   }
+  // Сесію менеджера звіряємо зі списком після завантаження даних (_checkManagerSession),
+  // до того екран входу лишається відкритим
   document.getElementById('authScreen').style.display = 'flex';
+}
+
+function _checkManagerSession() {
+  if (sessionStorage.getItem('emos_session') !== 'manager') return;
+  if (!Array.isArray(window._authManagers)) return;
+  var h = sessionStorage.getItem('emos_mgr_hash');
+  var m = window._authManagers.find(function(x){ return x.passHash === h; });
+  if (m) {
+    sessionStorage.setItem('emos_mgr_name', m.name);
+    document.getElementById('authScreen').style.display = 'none';
+    _applySession('manager');
+    return;
+  }
+  doLogout();
+  var btn = document.getElementById('btnRoleMgr');
+  if (btn) authSelectRole('manager', btn);
+  document.getElementById('authError').textContent = h
+    ? '❌ Доступ скасовано. Зверніться до адміністратора.'
+    : 'Увійдіть ще раз';
 }
 
 function authSelectRole(role, btn) {
@@ -566,6 +587,7 @@ async function doAuth() {
     if (matched) {
       sessionStorage.setItem('emos_session', 'manager');
       sessionStorage.setItem('emos_mgr_name', matched.name);
+      sessionStorage.setItem('emos_mgr_hash', matched.passHash);
       document.getElementById('authScreen').style.display = 'none';
       _applySession('manager');
       return;
@@ -589,6 +611,7 @@ function _applySession(role) {
 function doLogout() {
   sessionStorage.removeItem('emos_session');
   sessionStorage.removeItem('emos_mgr_name');
+  sessionStorage.removeItem('emos_mgr_hash');
   // Don't reload — reload would serve cached old HTML. Just show auth screen.
   document.getElementById('authScreen').style.display = 'flex';
   document.getElementById('authPassInput').value = '';
@@ -3059,6 +3082,7 @@ function _applyWebData(data) {
     }
     if (Array.isArray(data.auth.managers)) {
       window._authManagers = data.auth.managers;
+      _checkManagerSession();
     }
   }
   document.getElementById('sku-count-badge').textContent = SKUS.length + ' SKUs';
